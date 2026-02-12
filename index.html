@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Subway Steve - Avatar Edition</title>
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #87ceeb;
+        font-family: "Arial Black", sans-serif;
+        user-select: none;
+      }
+      #ui {
+        position: fixed;
+        top: 15px;
+        left: 15px;
+        color: white;
+        font-size: 26px;
+        z-index: 10;
+        display: none;
+        text-shadow: 2px 2px 5px #000;
+      }
+      #menu,
+      #shop-menu {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.8));
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        z-index: 20;
+        color: white;
+      }
+      #shop-menu {
+        display: none;
+        z-index: 30;
+      }
+      .panel {
+        background: rgba(0, 0, 0, 0.7);
+        padding: 40px;
+        border-radius: 20px;
+        border: 5px solid #ffeb3b;
+        text-align: center;
+        min-width: 320px;
+      }
+      button {
+        padding: 12px 40px;
+        font-size: 25px;
+        cursor: pointer;
+        background: #4caf50;
+        color: white;
+        border: none;
+        border-radius: 50px;
+        margin: 10px;
+        font-family: "Arial Black", sans-serif;
+        box-shadow: 0 6px #1b5e20;
+        transition: 0.2s;
+      }
+      button:hover {
+        transform: scale(1.05);
+      }
+      button:active {
+        transform: translateY(3px);
+        box-shadow: 0 2px #1b5e20;
+      }
+      .shop-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 20px;
+      }
+      .skin-btn {
+        background: #2196f3;
+        font-size: 16px;
+        padding: 10px;
+        box-shadow: 0 4px #0d47a1;
+      }
+      .locked {
+        background: #555 !important;
+        box-shadow: 0 4px #222 !important;
+        opacity: 0.8;
+      }
+      h1 {
+        font-size: 60px;
+        margin: 0;
+        color: #ffeb3b;
+        text-shadow: 4px 4px #e65100;
+      }
+      .coin-info {
+        color: #ffd700;
+        font-size: 22px;
+        margin: 10px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="ui">
+      🟡 COINS: <span id="score">0</span> | 🏆 BEST: <span id="top-val">0</span>
+    </div>
+
+    <div id="menu">
+      <div class="panel">
+        <h1>SUBWAY STEVE</h1>
+        <div class="coin-info">
+          TOTAL 🟡: <span id="menu-total-coins">0</span>
+        </div>
+        <p id="final-score" style="font-size: 22px">ARE YOU READY?</p>
+        <p id="menu-top-score" style="color: #00e5ff">Top Score: 0</p>
+        <button onclick="startGame()">PLAY</button><br />
+        <button
+          onclick="openShop()"
+          style="background: #ff9800; box-shadow: 0 6px #e65100"
+        >
+          SHOP
+        </button>
+      </div>
+    </div>
+
+    <div id="shop-menu">
+      <div class="panel">
+        <h1>AVATAR SHOP</h1>
+        <div class="coin-info">
+          YOUR 🟡: <span id="shop-total-coins">0</span>
+        </div>
+        <div class="shop-grid">
+          <button class="skin-btn" onclick="selectSkin(0x03a9f4, 0)">
+            BLUE (Free)
+          </button>
+          <button
+            id="skin-1"
+            class="skin-btn locked"
+            onclick="selectSkin(0xf44336, 1)"
+          >
+            RED (10 🟡)
+          </button>
+          <button
+            id="skin-2"
+            class="skin-btn locked"
+            onclick="selectSkin(0x4caf50, 2)"
+          >
+            GREEN (25 🟡)
+          </button>
+          <button
+            id="skin-3"
+            class="skin-btn locked"
+            onclick="selectSkin(0x9c27b0, 3)"
+          >
+            PURPLE (50 🟡)
+          </button>
+        </div>
+        <button
+          onclick="closeShop()"
+          style="
+            background: #f44336;
+            box-shadow: 0 6px #b71c1c;
+            margin-top: 20px;
+          "
+        >
+          BACK
+        </button>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+    <script>
+      /* ================= DATA & STORAGE ================= */
+      let totalCoins = parseInt(localStorage.getItem("subTotalCoins")) || 0;
+      let unlockedSkins = JSON.parse(localStorage.getItem("subSkins")) || [
+        true,
+        false,
+        false,
+        false,
+      ];
+      let currentShirtColor = 0x03a9f4;
+      let topScore = parseInt(localStorage.getItem("subTopScore")) || 0;
+
+      // AVATAR TEXTURE - Энд Sonic-ийн зураг ачаалж байна
+      const loader = new THREE.TextureLoader();
+      const avatarTexture = loader.load("download.png");
+
+      function updateUI() {
+        document.getElementById("menu-total-coins").textContent = totalCoins;
+        document.getElementById("shop-total-coins").textContent = totalCoins;
+        document.getElementById("menu-top-score").textContent =
+          "Top Score: " + topScore;
+        document.getElementById("top-val").textContent = topScore;
+
+        unlockedSkins.forEach((unlocked, i) => {
+          if (i === 0) return;
+          const btn = document.getElementById("skin-" + i);
+          if (btn && unlocked) {
+            btn.classList.remove("locked");
+            btn.textContent = "SELECT";
+          }
+        });
+      }
+
+      /* ================= SCENE & SETUP ================= */
+      const subwayColors = [0xffeb3b, 0xf44336, 0x2196f3, 0x4caf50, 0x9e9e9e];
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x87ceeb);
+      scene.fog = new THREE.Fog(0x87ceeb, 50, 180);
+
+      const camera = new THREE.PerspectiveCamera(
+        70,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        1000,
+      );
+      camera.position.set(0, 7, 14);
+      camera.lookAt(0, 2, -5);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      document.body.appendChild(renderer.domElement);
+
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.5));
+      const light = new THREE.DirectionalLight(0xffffff, 1);
+      light.position.set(10, 20, 10);
+      scene.add(light);
+
+      /* ================= MODELS ================= */
+      let steve, steveModel;
+      const copGroup = new THREE.Group();
+
+      function createPlayer(shirt, pants, isSteve = false) {
+        const group = new THREE.Group();
+        const parts = {};
+
+        const box = (w, h, d, c, x, y, useTexture = false) => {
+          const matOptions = useTexture ? { map: avatarTexture } : { color: c };
+          const m = new THREE.Mesh(
+            new THREE.BoxGeometry(w, h, d),
+            new THREE.MeshStandardMaterial(matOptions),
+          );
+          m.position.set(x, y, 0);
+          group.add(m);
+          return m;
+        };
+
+        // Хэрэв Steve бол толгой дээр нь зураг наана
+        parts.head = box(0.9, 0.9, 0.9, 0xffdbac, 0, 2.8, isSteve);
+        parts.torso = box(0.8, 1.2, 0.4, shirt, 0, 1.8);
+        parts.lA = box(0.35, 1.1, 0.35, 0xffdbac, -0.6, 1.8);
+        parts.rA = box(0.35, 1.1, 0.35, 0xffdbac, 0.6, 1.8);
+        parts.lL = box(0.4, 1.2, 0.4, pants, -0.2, 0.6);
+        parts.rL = box(0.4, 1.2, 0.4, pants, 0.2, 0.6);
+
+        return { group, parts };
+      }
+
+      function initPlayers() {
+        const sObj = createPlayer(currentShirtColor, 0x3f51b5, true);
+        steve = sObj.group;
+        steveModel = sObj.parts;
+        scene.add(steve);
+
+        const cObj = createPlayer(0x222222, 0x1a237e, false);
+        copGroup.add(cObj.group);
+        scene.add(copGroup);
+      }
+
+      /* ================= WORLD BUILDER ================= */
+      const lanes = [-5, 0, 5];
+      let gameSpeed = 0.5,
+        running = false,
+        score = 0,
+        currentLane = 1;
+      const sleepers = [],
+        buildings = [],
+        trees = [],
+        obstacles = [],
+        coins = [];
+
+      function createBuilding(x, z) {
+        const h = 18 + Math.random() * 20;
+        const color =
+          subwayColors[Math.floor(Math.random() * subwayColors.length)];
+        const bGroup = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(9, h, 14),
+          new THREE.MeshStandardMaterial({ color }),
+        );
+        bGroup.add(body);
+        const winMat = new THREE.MeshBasicMaterial({ color: 0xffffaa });
+        for (let i = 0; i < 6; i++) {
+          const win = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.5), winMat);
+          win.position.set(
+            x < 0 ? 4.51 : -4.51,
+            Math.random() * h - h / 2,
+            Math.random() * 10 - 5,
+          );
+          win.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+          bGroup.add(win);
+        }
+        bGroup.position.set(x, h / 2 - 1, z);
+        scene.add(bGroup);
+        buildings.push(bGroup);
+      }
+
+      function createTree(x, z) {
+        const group = new THREE.Group();
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.4, 0.4, 3),
+          new THREE.MeshStandardMaterial({ color: 0x4b2c20 }),
+        );
+        const leafColor = [0x2e7d32, 0x388e3c, 0x43a047][
+          Math.floor(Math.random() * 3)
+        ];
+        const leaves = new THREE.Mesh(
+          new THREE.SphereGeometry(2, 12, 12),
+          new THREE.MeshStandardMaterial({ color: leafColor }),
+        );
+        leaves.position.y = 2.5;
+        group.add(trunk);
+        group.add(leaves);
+        group.position.set(x, 0, z);
+        scene.add(group);
+        trees.push(group);
+      }
+
+      function initEnv() {
+        const ground = new THREE.Mesh(
+          new THREE.PlaneGeometry(35, 400),
+          new THREE.MeshStandardMaterial({ color: 0x444444 }),
+        );
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -0.95;
+        scene.add(ground);
+
+        lanes.forEach((x) => {
+          const railMat = new THREE.MeshStandardMaterial({
+            color: 0xcccccc,
+            metalness: 0.9,
+            roughness: 0.1,
+          });
+          const r1 = new THREE.Mesh(
+            new THREE.BoxGeometry(0.25, 0.3, 400),
+            railMat,
+          );
+          r1.position.set(x - 1.2, -0.7, -50);
+          scene.add(r1);
+          const r2 = new THREE.Mesh(
+            new THREE.BoxGeometry(0.25, 0.3, 400),
+            railMat,
+          );
+          r2.position.set(x + 1.2, -0.7, -50);
+          scene.add(r2);
+          for (let i = 0; i < 60; i++) {
+            const s = new THREE.Mesh(
+              new THREE.BoxGeometry(3.6, 0.15, 0.8),
+              new THREE.MeshStandardMaterial({ color: 0x2e1a0a }),
+            );
+            s.position.set(x, -0.85, -i * 5);
+            scene.add(s);
+            sleepers.push(s);
+          }
+        });
+        for (let i = 0; i < 20; i++) {
+          createBuilding(-18, -i * 22);
+          createBuilding(18, -i * 22);
+          createTree(-11, -i * 25 - 10);
+          createTree(11, -i * 25 - 10);
+        }
+      }
+
+      /* ================= SHOP & ACTIONS ================= */
+      function openShop() {
+        document.getElementById("shop-menu").style.display = "flex";
+        updateUI();
+      }
+      function closeShop() {
+        document.getElementById("shop-menu").style.display = "none";
+      }
+
+      function selectSkin(color, index) {
+        const prices = [0, 10, 25, 50];
+        if (unlockedSkins[index]) {
+          currentShirtColor = color;
+          steveModel.torso.material.color.setHex(color);
+          closeShop();
+        } else if (totalCoins >= prices[index]) {
+          totalCoins -= prices[index];
+          unlockedSkins[index] = true;
+          localStorage.setItem("subTotalCoins", totalCoins);
+          localStorage.setItem("subSkins", JSON.stringify(unlockedSkins));
+          updateUI();
+        }
+      }
+
+      function startGame() {
+        running = true;
+        score = 0;
+        document.getElementById("ui").style.display = "block";
+        document.getElementById("menu").style.display = "none";
+        document.getElementById("score").textContent = "0";
+        steve.position.set(lanes[1], 0, 0);
+        currentLane = 1;
+        copGroup.position.set(lanes[1], 0, 8);
+      }
+
+      function gameOver() {
+        running = false;
+        totalCoins += Math.floor(score / 10);
+        localStorage.setItem("subTotalCoins", totalCoins);
+        if (score > topScore) {
+          topScore = score;
+          localStorage.setItem("subTopScore", topScore);
+        }
+        document.getElementById("menu").style.display = "flex";
+        document.getElementById("final-score").textContent =
+          "Coins Earned: " + Math.floor(score / 10);
+        updateUI();
+        obstacles.concat(coins).forEach((o) => scene.remove(o));
+        obstacles.length = 0;
+        coins.length = 0;
+      }
+
+      /* ================= GAME LOOP ================= */
+      let velocityY = 0,
+        jumping = false,
+        isSliding = false;
+
+      function spawnObstacle() {
+        if (!running) return;
+        const r = Math.random();
+        let obs;
+        if (r < 0.5) {
+          obs = new THREE.Group();
+          const body = new THREE.Mesh(
+            new THREE.BoxGeometry(3, 4, 16),
+            new THREE.MeshStandardMaterial({ color: 0x1a237e }),
+          );
+          const front = new THREE.Mesh(
+            new THREE.BoxGeometry(3.1, 3, 1),
+            new THREE.MeshStandardMaterial({ color: 0x333333 }),
+          );
+          front.position.z = 8;
+          obs.add(body);
+          obs.add(front);
+          obs.position.y = 2;
+        } else {
+          obs = new THREE.Mesh(
+            new THREE.BoxGeometry(4, 1.3, 0.6),
+            new THREE.MeshStandardMaterial({ color: 0xd32f2f }),
+          );
+          obs.position.y = 0.6;
+        }
+        obs.position.set(
+          lanes[Math.floor(Math.random() * 3)],
+          obs.position.y,
+          -160,
+        );
+        scene.add(obs);
+        obstacles.push(obs);
+      }
+
+      function spawnCoin() {
+        if (!running) return;
+        let lane = lanes[Math.floor(Math.random() * 3)];
+        const c = new THREE.Mesh(
+          new THREE.TorusGeometry(0.5, 0.15, 8, 16),
+          new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.8 }),
+        );
+        c.position.set(lane, 1.5, -120);
+        scene.add(c);
+        coins.push(c);
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        if (running) {
+          const t = Date.now() * 0.01;
+          steveModel.lL.rotation.x = Math.sin(t) * 0.8;
+          steveModel.rL.rotation.x = -Math.sin(t) * 0.8;
+
+          steve.scale.y = isSliding ? 0.5 : 1;
+          steve.position.x += (lanes[currentLane] - steve.position.x) * 0.15;
+          copGroup.position.x += (steve.position.x - copGroup.position.x) * 0.1;
+
+          velocityY -= 0.02;
+          steve.position.y += velocityY;
+          if (steve.position.y < 0) {
+            steve.position.y = 0;
+            jumping = false;
+          }
+
+          sleepers.forEach((s) => {
+            s.position.z += gameSpeed;
+            if (s.position.z > 20) s.position.z = -200;
+          });
+          buildings.forEach((b) => {
+            b.position.z += gameSpeed;
+            if (b.position.z > 40) b.position.z = -350;
+          });
+          trees.forEach((tr) => {
+            tr.position.z += gameSpeed;
+            if (tr.position.z > 25) tr.position.z = -300;
+          });
+
+          coins.forEach((c, i) => {
+            c.position.z += gameSpeed;
+            c.rotation.y += 0.1;
+            if (
+              new THREE.Box3()
+                .setFromObject(steve)
+                .intersectsBox(new THREE.Box3().setFromObject(c))
+            ) {
+              score += 100;
+              document.getElementById("score").textContent = Math.floor(
+                score / 10,
+              );
+              scene.remove(c);
+              coins.splice(i, 1);
+            }
+          });
+
+          obstacles.forEach((o, i) => {
+            o.position.z += gameSpeed;
+            if (
+              new THREE.Box3()
+                .setFromObject(steve)
+                .expandByScalar(-0.3)
+                .intersectsBox(new THREE.Box3().setFromObject(o))
+            ) {
+              gameOver();
+            }
+            if (o.position.z > 25) {
+              scene.remove(o);
+              obstacles.splice(i, 1);
+            }
+          });
+          score += 1;
+        }
+        renderer.render(scene, camera);
+      }
+
+      initEnv();
+      initPlayers();
+      updateUI();
+      animate();
+      setInterval(spawnObstacle, 1500);
+      setInterval(spawnCoin, 1100);
+
+      window.addEventListener("keydown", (e) => {
+        if (!running) return;
+        if (e.key === "ArrowLeft" && currentLane > 0) currentLane--;
+        if (e.key === "ArrowRight" && currentLane < 2) currentLane++;
+        if (e.key === "ArrowUp" && !jumping) {
+          velocityY = 0.45;
+          jumping = true;
+          isSliding = false;
+        }
+        if (e.key === "ArrowDown" && !jumping) {
+          isSliding = true;
+          setTimeout(() => (isSliding = false), 700);
+        }
+      });
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    </script>
+  </body>
+</html>
